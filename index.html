@@ -11266,6 +11266,10 @@
           <button type="button" onclick="${callbackName}('quiz')" class="pill-btn px-4 py-2 text-xs font-extrabold ${currentMode === 'quiz' ? 'active' : 'bg-white text-[#1F261A] border border-[#445E27]/20 hover:bg-[#EEF1DC]'}">
             🎯 ${qLabelMap[qType] || 'Trắc nghiệm nhớ nghĩa'}
           </button>
+          <button type="button" onclick="${callbackName}('typing')" class="pill-btn px-4 py-2 text-xs font-extrabold inline-flex items-center gap-1.5 ${currentMode === 'typing' ? 'active' : 'bg-white text-[#1F261A] border border-[#445E27]/20 hover:bg-[#EEF1DC]'}">
+            <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="M6 8h.001"/><path d="M10 8h.001"/><path d="M14 8h.001"/><path d="M18 8h.001"/><path d="M8 12h.001"/><path d="M12 12h.001"/><path d="M16 12h.001"/><path d="M7 16h10"/></svg>
+            <span>Luyện gõ (Excel)</span>
+          </button>
           ${contextKey ? `
             <button type="button" onclick="openStudyModeModal(${jsSingleQuote(contextKey)}, ${jsSingleQuote(titleLabel)}, ${count})" class="pill-btn px-3.5 py-2 text-xs font-extrabold bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border border-indigo-200">
               ✨ 4 Cách học
@@ -13155,6 +13159,8 @@
       let bodyHtml = '';
       if (viewMode === 'flashcard') {
         bodyHtml = renderUniversalFlashcardDeck(filtered, `sec1_${tab}_${lesson}`);
+      } else if (viewMode === 'typing') {
+        bodyHtml = renderUniversalTypingListDeck(filtered, `sec1_${tab}_${lesson}`, secMeta.subLabel);
       } else if (viewMode === 'quiz') {
         bodyHtml = renderUniversalInlineQuizDeck(filtered, secMeta.subLabel, 'refreshSec1Quiz', uiState.sec1QuizType || 'meaning', 'sec1');
       } else {
@@ -13371,6 +13377,8 @@
       let bodyHtml = '';
       if (viewMode === 'flashcard') {
         bodyHtml = renderUniversalFlashcardDeck(filtered, `sec2_${tab}_${uiState.sec2Group}`);
+      } else if (viewMode === 'typing') {
+        bodyHtml = renderUniversalTypingListDeck(filtered, `sec2_${tab}_${uiState.sec2Group}`, scopeLabel);
       } else if (viewMode === 'quiz') {
         bodyHtml = renderUniversalInlineQuizDeck(filtered, scopeLabel, 'refreshSec2Quiz', uiState.sec2QuizType || 'meaning', 'sec2');
       } else {
@@ -17344,6 +17352,8 @@
       let bodyHtml = '';
       if (viewMode === 'flashcard') {
         bodyHtml = renderUniversalFlashcardDeck(filtered, `tu_${uiState.sec4TuGroup}`);
+      } else if (viewMode === 'typing') {
+        bodyHtml = renderUniversalTypingListDeck(filtered, `tu_${uiState.sec4TuGroup}`, scopeLabel);
       } else if (viewMode === 'quiz') {
         bodyHtml = renderUniversalInlineQuizDeck(filtered, scopeLabel, 'refreshSec4TuQuiz', uiState.sec4TuQuizType || 'meaning', 'sec4tu');
       } else {
@@ -18944,6 +18954,7 @@
         customSec2: store.customSec2 || { skill: [], affix: [], keigo: [], conj: [] },
         dailyProgress: store.dailyProgress || { submitted: {}, answers: {} },
         practiceBooks: typeof loadPracticeBooksProgress === 'function' ? loadPracticeBooksProgress() : {},
+        n3ExProgress: typeof loadN3ExProgress === 'function' ? loadN3ExProgress() : {},
         settings: {
           dailyGoal: store.settings?.dailyGoal || 30,
           examDate: store.settings?.examDate || '2027-07-04',
@@ -18979,6 +18990,16 @@
       if (profile.practiceBooks && typeof profile.practiceBooks === 'object' && typeof loadPracticeBooksProgress === 'function' && typeof savePracticeBooksProgress === 'function') {
         const mergedPb = { ...loadPracticeBooksProgress(), ...profile.practiceBooks };
         savePracticeBooksProgress(mergedPb, true);
+      }
+      if (profile.n3ExProgress && typeof profile.n3ExProgress === 'object' && typeof loadN3ExProgress === 'function' && typeof saveN3ExProgress === 'function') {
+        const curN3 = loadN3ExProgress();
+        const mergedN3 = { ...curN3 };
+        Object.entries(profile.n3ExProgress).forEach(([k, v]) => {
+          if (!v) return;
+          const prev = mergedN3[k];
+          if (!prev || (Number(v.pct || 0) >= Number(prev.pct || 0))) mergedN3[k] = v;
+        });
+        saveN3ExProgress(mergedN3, true);
       }
       if (profile.dailyProgress && typeof profile.dailyProgress === 'object') {
         if (!store.dailyProgress) store.dailyProgress = { submitted: {}, answers: {} };
@@ -19189,8 +19210,12 @@
       }
       if (!force && (Date.now() - _lastCloudPullAt) < 30000) return;
       const res = await pullMemberCloudProfile(name, pin);
-      if (res && res.ok && res.status === 'new_profile' && _cloudDirty) {
-        pushMemberCloudProfile(true);
+      if (res && res.ok) {
+        // Nếu máy hiện tại có tiến độ cục bộ (vd: Bài tập 1.1 vừa làm trước bản cập nhật) chưa lên Cloud → đẩy gộp lên ngay
+        const hasLocalN3 = typeof loadN3ExProgress === 'function' && Object.keys(loadN3ExProgress() || {}).length > 0;
+        if (res.status === 'new_profile' || _cloudDirty || hasLocalN3) {
+          pushMemberCloudProfile(true);
+        }
       }
     }
 
@@ -26047,8 +26072,9 @@
     function loadN3ExProgress() {
       try { return JSON.parse(localStorage.getItem(N3_EX_PROGRESS_KEY) || '{}'); } catch (e) { return {}; }
     }
-    function saveN3ExProgress(data) {
+    function saveN3ExProgress(data, skipCloudPush = false) {
       try { localStorage.setItem(N3_EX_PROGRESS_KEY, JSON.stringify(data || {})); } catch (e) {}
+      if (!skipCloudPush && typeof scheduleCloudProfilePush === 'function') scheduleCloudProfilePush();
     }
 
     function getN3ReviewListData() {
@@ -26653,6 +26679,8 @@
         let bodyHtml = '';
         if (mode === 'flashcard') {
           bodyHtml = renderUniversalFlashcardDeck(filtered, `n3rev_${sub}`);
+        } else if (mode === 'typing') {
+          bodyHtml = renderUniversalTypingListDeck(filtered, `n3rev_${sub}`, `Tổng ôn N3 (${sub})`);
         } else if (mode === 'quiz') {
           bodyHtml = renderUniversalInlineQuizDeck(filtered, `Tổng ôn N3 (${sub})`, 'refreshN3RevQuiz', 'meaning', 'n3rev');
         } else {
@@ -26757,6 +26785,7 @@
                   <button type="button" onclick="uiState.n3RevViewMode='list'; renderCurrentRoute(false);" class="pill-btn px-3 py-1.5 text-xs font-extrabold ${mode === 'list' ? 'active' : 'bg-white border border-[#445E27]/20 text-[#1F261A]'}">📋 Danh sách</button>
                   <button type="button" onclick="uiState.n3RevViewMode='flashcard'; uiState.flashcardIndex=0; uiState.flashcardFlipped=false; renderCurrentRoute(false);" class="pill-btn px-3 py-1.5 text-xs font-extrabold ${mode === 'flashcard' ? 'active' : 'bg-white border border-[#445E27]/20 text-[#1F261A]'}">🃏 Flashcard 3D</button>
                   <button type="button" onclick="uiState.n3RevViewMode='quiz'; renderCurrentRoute(false);" class="pill-btn px-3 py-1.5 text-xs font-extrabold ${mode === 'quiz' ? 'active' : 'bg-white border border-[#445E27]/20 text-[#1F261A]'}">🎯 Trắc nghiệm</button>
+                  <button type="button" onclick="uiState.n3RevViewMode='typing'; renderCurrentRoute(false);" class="pill-btn px-3 py-1.5 text-xs font-extrabold inline-flex items-center gap-1 ${mode === 'typing' ? 'active' : 'bg-white border border-[#445E27]/20 text-[#1F261A]'}"><svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="M7 16h10"/></svg><span>Luyện gõ (Excel)</span></button>
                 </div>
               </div>
               <div class="flex flex-col sm:flex-row sm:items-center gap-2.5">
@@ -27857,6 +27886,282 @@
         } else if (pe) {
           pe.classList.remove('hidden');
         }
+      };
+    })();
+  </script>
+  <script>
+    /* =====================================================================
+       UNIVERSAL EXCEL-STYLE TYPING LIST DRILL (Luyện gõ kiểm tra Hiragana)
+       - Ẩn toàn bộ Hiragana / Hán Việt / Nghĩa, chỉ hiện Từ/Kanji + ô nhập
+       - 2 chế độ: Kiểm tra tức thì từng dòng (khóa 1 lần) HOẶC Làm hết rồi nộp
+       - Hỗ trợ gõ Hiragana, Katakana hoặc Romaji (tự đổi sang Hiragana)
+       - Ghi SRS SM-2, Sổ câu hay sai, Thống kê & Làm lại các câu sai
+       ===================================================================== */
+    (function initUniversalTypingListEngine() {
+      const tStore = {
+        deckKey: '',
+        mode: 'instant', // 'instant' | 'exam'
+        fullItems: [],
+        items: [],
+        inputs: {},
+        results: {}, // idx -> { ok: bool, userVal: string, expected: string }
+        submitted: false,
+        wrongOnly: false,
+        title: ''
+      };
+
+      function normalizeHiraAnswer(raw) {
+        let s = String(raw || '').trim().toLowerCase();
+        if (!s) return '';
+        if (typeof romajiToHiragana === 'function' && /^[a-z\s\-']+$/.test(s)) {
+          const r = romajiToHiragana(s);
+          if (r) s = r;
+        }
+        if (typeof katakanaToHiragana === 'function') s = katakanaToHiragana(s);
+        return s.replace(/[\s　・･\(\)（）〜～\-ー。、,]/g, (m) => (m === 'ー' ? 'ー' : ''));
+      }
+
+      function extractExpectedReadings(it) {
+        const raw = it.reading || [it.onyomi, it.kunyomi].filter((v) => v && v !== '—').join(' / ') || it.jp || it.pattern || '';
+        const cleaned = String(raw).replace(/\([^)]*\)/g, '').replace(/（[^）]*）/g, '');
+        const parts = cleaned.split(/[\/／・,、\s]+/).map((p) => p.replace(/\./g, '').trim()).filter(Boolean);
+        const normSet = new Set();
+        parts.forEach((p) => {
+          const n = normalizeHiraAnswer(p);
+          if (n) normSet.add(n);
+        });
+        const fullNorm = normalizeHiraAnswer(cleaned);
+        if (fullNorm) normSet.add(fullNorm);
+        return { display: raw || (it.jp || it.pattern || ''), norms: Array.from(normSet) };
+      }
+
+      function checkRowAnswer(it, rawInput) {
+        const userNorm = normalizeHiraAnswer(rawInput);
+        const exp = extractExpectedReadings(it);
+        const ok = !!userNorm && exp.norms.includes(userNorm);
+        return { ok, userVal: String(rawInput || '').trim(), expected: exp.display };
+      }
+
+      function applyTypingOutcomeToSrs(it, ok, sourceTitle) {
+        if (!it) return;
+        if (it.id && typeof updateSrsItem === 'function') {
+          updateSrsItem(it.id, ok ? 4 : 1);
+        }
+        if (typeof recordQuizMetric === 'function') {
+          recordQuizMetric(1, ok ? 1 : 0, `Luyện gõ • ${sourceTitle || 'Từ vựng'}`);
+        }
+        if (!ok && typeof recordMistake === 'function') {
+          const head = it.jp || it.kanji || it.pattern || '';
+          const exp = extractExpectedReadings(it).display;
+          recordMistake({
+            id: it.id || ('typ_' + head),
+            prompt: `Gõ cách đọc Hiragana của: ${head}`,
+            options: [exp, '—', '—', '—'],
+            answerIndex: 0,
+            vocabNote: `${head} (${exp})${it.hv ? ' • ' + it.hv : ''} — ${it.meaning || ''}`,
+            explanation: `${head} đọc là 「${exp}」${it.hv ? ` (${it.hv})` : ''} — Nghĩa: ${it.meaning || ''}`
+          }, `Luyện gõ • ${sourceTitle || ''}`, 'typing');
+        }
+      }
+
+      window.setTypingListMode = function (m) {
+        tStore.mode = m === 'exam' ? 'exam' : 'instant';
+        tStore.inputs = {};
+        tStore.results = {};
+        tStore.submitted = false;
+        renderCurrentRoute(false);
+      };
+
+      window.resetTypingListSession = function (shuffle = false, wrongOnly = false) {
+        if (wrongOnly) {
+          const wrongItems = tStore.items.filter((_, idx) => tStore.results[idx] && !tStore.results[idx].ok);
+          if (!wrongItems.length) {
+            showToast('Không có câu sai nào để làm lại!', 'success');
+            return;
+          }
+          tStore.items = wrongItems;
+          tStore.wrongOnly = true;
+        } else {
+          tStore.items = shuffle ? [...tStore.fullItems].sort(() => Math.random() - 0.5) : [...tStore.fullItems];
+          tStore.wrongOnly = false;
+        }
+        tStore.inputs = {};
+        tStore.results = {};
+        tStore.submitted = false;
+        renderCurrentRoute(false);
+        setTimeout(() => document.getElementById('typing-inp-0')?.focus(), 60);
+      };
+
+      window.onTypingCellInput = function (idx, val) {
+        tStore.inputs[idx] = val;
+      };
+
+      window.checkSingleTypingRow = function (idx) {
+        if (tStore.results[idx]) return; // Khóa 1 lần, sai phải làm lượt khác cho nhớ!
+        const it = tStore.items[idx];
+        if (!it) return;
+        const inp = document.getElementById(`typing-inp-${idx}`);
+        const val = inp ? inp.value : (tStore.inputs[idx] || '');
+        if (!String(val).trim()) {
+          if (inp) inp.focus();
+          return;
+        }
+        tStore.inputs[idx] = val;
+        const res = checkRowAnswer(it, val);
+        tStore.results[idx] = res;
+        applyTypingOutcomeToSrs(it, res.ok, tStore.title);
+        if (res.ok && typeof speakJapanese === 'function' && store.settings?.autoSpeakAnswer) {
+          speakJapanese(it.jp || it.kanji || it.pattern || '');
+        }
+        renderCurrentRoute(false);
+        setTimeout(() => {
+          for (let n = idx + 1; n < tStore.items.length; n++) {
+            if (!tStore.results[n]) {
+              const nxt = document.getElementById(`typing-inp-${n}`);
+              if (nxt) { nxt.focus(); nxt.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+              break;
+            }
+          }
+        }, 40);
+      };
+
+      window.onTypingCellKeydown = function (ev, idx) {
+        if (ev.key !== 'Enter' || ev.isComposing) return;
+        ev.preventDefault();
+        if (tStore.mode === 'instant') {
+          window.checkSingleTypingRow(idx);
+        } else {
+          const nxt = document.getElementById(`typing-inp-${idx + 1}`);
+          if (nxt) { nxt.focus(); nxt.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+        }
+      };
+
+      window.submitFullTypingExam = function () {
+        if (tStore.submitted) return;
+        let okCnt = 0, total = tStore.items.length;
+        tStore.items.forEach((it, idx) => {
+          const val = tStore.inputs[idx] || '';
+          const res = checkRowAnswer(it, val);
+          tStore.results[idx] = res;
+          if (res.ok) okCnt++;
+          applyTypingOutcomeToSrs(it, res.ok, tStore.title);
+        });
+        tStore.submitted = true;
+        renderCurrentRoute(false);
+        const pct = total ? Math.round((okCnt / total) * 100) : 0;
+        showToast(`Đã chấm bài Luyện gõ: ${okCnt}/${total} câu đúng (${pct}%)!`, pct >= 80 ? 'success' : 'info');
+      };
+
+      window.renderUniversalTypingListDeck = function (items, deckKey, titleLabel) {
+        const cleanList = (items || []).filter((it) => it && (it.jp || it.kanji || it.pattern));
+        if (tStore.deckKey !== deckKey || (!tStore.wrongOnly && tStore.fullItems.length !== cleanList.length)) {
+          tStore.deckKey = deckKey;
+          tStore.fullItems = [...cleanList];
+          tStore.items = [...cleanList];
+          tStore.inputs = {};
+          tStore.results = {};
+          tStore.submitted = false;
+          tStore.wrongOnly = false;
+          tStore.title = titleLabel || deckKey;
+        }
+        if (!tStore.items.length) {
+          return renderEmptyState('Chưa có mục nào để luyện gõ trong phần này.');
+        }
+
+        const total = tStore.items.length;
+        const checkedEntries = Object.values(tStore.results);
+        const checkedCnt = checkedEntries.length;
+        const okCnt = checkedEntries.filter((r) => r.ok).length;
+        const wrongCnt = checkedCnt - okCnt;
+        const pct = checkedCnt ? Math.round((okCnt / checkedCnt) * 100) : 0;
+
+        return `
+          <div class="bento-card p-4 sm:p-5 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div class="text-[11px] font-black uppercase tracking-wider text-[#445E27]">CHẾ ĐỘ LUYỆN GÕ KIỂM TRA (KIỂU EXCEL)</div>
+                <h3 class="text-base sm:text-lg font-extrabold text-[#1F261A]">${escapeHtml(tStore.title)} (${total} mục${tStore.wrongOnly ? ' • Đang làm lại câu sai' : ''})</h3>
+                <p class="text-xs text-[#525E48]">Ẩn toàn bộ Hiragana, Hán Việt &amp; Nghĩa — gõ <b>Hiragana</b> (hoặc <b>Romaji</b> tự chuyển) rồi nhấn <b>Enter</b>. Chỉ cho làm 1 lần, sai làm lại ở lượt sau!</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-1.5">
+                <button type="button" onclick="setTypingListMode('instant')" class="pill-btn px-3 py-1.5 text-xs font-extrabold ${tStore.mode === 'instant' ? 'forest-pill-btn' : 'bg-white border border-[#445E27]/20 text-[#1F261A]'}">Chấm ngay từng dòng</button>
+                <button type="button" onclick="setTypingListMode('exam')" class="pill-btn px-3 py-1.5 text-xs font-extrabold ${tStore.mode === 'exam' ? 'forest-pill-btn' : 'bg-white border border-[#445E27]/20 text-[#1F261A]'}">Làm hết rồi nộp</button>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-2 p-3 rounded-2xl bg-[#EEF1DC]/80 border border-[#445E27]/15 text-xs">
+              <div class="flex flex-wrap items-center gap-3 font-extrabold">
+                <span class="text-[#1F261A]">Đã chấm: <b>${checkedCnt}/${total}</b></span>
+                <span class="text-emerald-800">✓ Đúng: <b>${okCnt}</b></span>
+                <span class="text-rose-700">✕ Sai: <b>${wrongCnt}</b></span>
+                ${checkedCnt ? `<span class="px-2 py-0.5 rounded-full bg-white border border-[#445E27]/20">${pct}%</span>` : ''}
+              </div>
+              <div class="flex flex-wrap items-center gap-1.5">
+                ${wrongCnt > 0 ? `<button type="button" onclick="resetTypingListSession(false, true)" class="pill-btn px-3 py-1.5 text-xs font-extrabold bg-rose-600 hover:bg-rose-700 text-white">Làm lại ${wrongCnt} câu sai</button>` : ''}
+                <button type="button" onclick="resetTypingListSession(true, false)" class="pill-btn px-3 py-1.5 text-xs font-extrabold bg-white border border-[#445E27]/20 hover:bg-[#EEF1DC]">Xáo trộn lượt mới</button>
+                <button type="button" onclick="resetTypingListSession(false, false)" class="pill-btn px-3 py-1.5 text-xs font-extrabold bg-white border border-[#445E27]/20 hover:bg-[#EEF1DC]">Làm lại từ đầu</button>
+              </div>
+            </div>
+
+            <div class="overflow-x-auto rounded-2xl border border-[#445E27]/20">
+              <table class="w-full text-left border-collapse text-xs sm:text-sm">
+                <thead>
+                  <tr class="bg-[#445E27] text-white text-[11px] uppercase tracking-wider">
+                    <th class="py-2.5 px-3 w-10 text-center">#</th>
+                    <th class="py-2.5 px-3">Từ vựng / Kanji</th>
+                    <th class="py-2.5 px-3 min-w-[180px]">Nhập Hiragana / Romaji</th>
+                    <th class="py-2.5 px-3 w-28 text-center">Kết quả</th>
+                    <th class="py-2.5 px-3">Chi tiết (Chỉ hiện sau khi chấm)</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-[#445E27]/12 bg-white/95">
+                  ${tStore.items.map((it, idx) => {
+                    const head = it.kanji || it.jp || it.pattern || '';
+                    const res = tStore.results[idx];
+                    const val = tStore.inputs[idx] || '';
+                    const locked = !!res || tStore.submitted;
+                    const rowCls = res ? (res.ok ? 'bg-emerald-50/60' : 'bg-rose-50/60') : '';
+                    return `
+                      <tr class="${rowCls}">
+                        <td class="py-2.5 px-3 text-center font-bold text-[#525E48]">${idx + 1}</td>
+                        <td class="py-2.5 px-3 font-black jp-font text-base sm:text-lg text-[#1F261A] whitespace-nowrap">${escapeHtml(head)}</td>
+                        <td class="py-2.5 px-3">
+                          <div class="flex items-center gap-1.5">
+                            <input id="typing-inp-${idx}" type="text" value="${escapeHtml(val)}" ${locked ? 'disabled' : ''} oninput="onTypingCellInput(${idx}, this.value)" onkeydown="onTypingCellKeydown(event, ${idx})" placeholder="Gõ hiragana / romaji..." autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" class="w-full min-w-[130px] px-3 py-1.5 rounded-xl border ${res ? (res.ok ? 'border-emerald-500 bg-emerald-50 font-extrabold text-emerald-900' : 'border-rose-500 bg-rose-50 font-extrabold text-rose-900') : 'border-[#445E27]/25 bg-white'} text-xs sm:text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#445E27]/35" />
+                            ${tStore.mode === 'instant' && !locked ? `<button type="button" onclick="checkSingleTypingRow(${idx})" class="pill-btn px-2.5 py-1.5 text-[11px] font-extrabold forest-pill-btn shrink-0">Check</button>` : ''}
+                          </div>
+                        </td>
+                        <td class="py-2.5 px-3 text-center whitespace-nowrap">
+                          ${res ? (res.ok
+                            ? '<span class="px-2.5 py-1 rounded-full bg-emerald-600 text-white text-[11px] font-black">✓ ĐÚNG</span>'
+                            : '<span class="px-2.5 py-1 rounded-full bg-rose-600 text-white text-[11px] font-black">✕ SAI</span>')
+                            : '<span class="text-[11px] font-bold text-[#525E48]">Chưa chấm</span>'}
+                        </td>
+                        <td class="py-2.5 px-3 text-xs">
+                          ${res ? `
+                            <div class="flex items-start justify-between gap-2">
+                              <div class="space-y-0.5 min-w-0">
+                                <div class="font-extrabold jp-font text-[#354B1D]">${escapeHtml(res.expected)}${it.hv ? ` <span class="text-[#445E27]">• ${escapeHtml(it.hv)}</span>` : ''}</div>
+                                <div class="font-bold text-[#1F261A]">${escapeHtml(it.meaning || '')}</div>
+                              </div>
+                              <button type="button" onclick="speakJapanese(${jsSingleQuote(head)})" class="w-7 h-7 rounded-full bg-[#EEF1DC] border border-[#445E27]/20 flex items-center justify-center shrink-0" title="Phát âm">🔊</button>
+                            </div>
+                          ` : '<span class="text-[11px] italic text-[#525E48]/70">Đang ẩn — nhập &amp; chấm để mở chi tiết</span>'}
+                        </td>
+                      </tr>
+                    `;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>
+
+            ${tStore.mode === 'exam' && !tStore.submitted ? `
+              <div class="flex justify-end pt-1">
+                <button type="button" onclick="submitFullTypingExam()" class="pill-btn px-6 py-2.5 text-sm font-black forest-pill-btn shadow-md">Nộp bài &amp; Chữa chi tiết (${total} câu)</button>
+              </div>
+            ` : ''}
+          </div>
+        `;
       };
     })();
   </script>
