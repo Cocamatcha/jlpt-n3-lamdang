@@ -27922,8 +27922,9 @@
       }
 
       function extractExpectedReadings(it) {
-        const raw = it.reading || [it.onyomi, it.kunyomi].filter((v) => v && v !== '—').join(' / ') || it.jp || it.pattern || '';
-        const cleaned = String(raw).replace(/\([^)]*\)/g, '').replace(/（[^）]*）/g, '');
+        const rawRead = it.reading || [it.onyomi, it.kunyomi].filter((v) => v && v !== '—').join(' / ') || '';
+        const headJp = String(it.kanji || it.jp || it.pattern || '').trim();
+        const cleaned = String(rawRead).replace(/\([^)]*\)/g, '').replace(/（[^）]*）/g, '');
         const parts = cleaned.split(/[\/／・,、\s]+/).map((p) => p.replace(/\./g, '').trim()).filter(Boolean);
         const normSet = new Set();
         parts.forEach((p) => {
@@ -27932,7 +27933,17 @@
         });
         const fullNorm = normalizeHiraAnswer(cleaned);
         if (fullNorm) normSet.add(fullNorm);
-        return { display: raw || (it.jp || it.pattern || ''), norms: Array.from(normSet) };
+        // Chấp nhận cả gõ ra Kanji / từ gốc (khi bộ gõ tiếng Nhật tự chuyển sang Hán tự)
+        if (headJp) {
+          const headCleaned = headJp.replace(/\([^)]*\)/g, '').replace(/（[^）]*）/g, '').replace(/[〜～]/g, '').trim();
+          const headNorm = normalizeHiraAnswer(headCleaned);
+          if (headNorm) normSet.add(headNorm);
+          headCleaned.split(/[\/／・,、\s]+/).forEach((hp) => {
+            const hn = normalizeHiraAnswer(hp);
+            if (hn) normSet.add(hn);
+          });
+        }
+        return { display: rawRead || headJp, norms: Array.from(normSet) };
       }
 
       function checkRowAnswer(it, rawInput) {
@@ -28081,7 +28092,7 @@
               <div>
                 <div class="text-[11px] font-black uppercase tracking-wider text-[#445E27]">CHẾ ĐỘ LUYỆN GÕ KIỂM TRA (KIỂU EXCEL)</div>
                 <h3 class="text-base sm:text-lg font-extrabold text-[#1F261A]">${escapeHtml(tStore.title)} (${total} mục${tStore.wrongOnly ? ' • Đang làm lại câu sai' : ''})</h3>
-                <p class="text-xs text-[#525E48]">Ẩn toàn bộ Hiragana, Hán Việt &amp; Nghĩa — gõ <b>Hiragana</b> (hoặc <b>Romaji</b> tự chuyển) rồi nhấn <b>Enter</b>. Chỉ cho làm 1 lần, sai làm lại ở lượt sau!</p>
+                <p class="text-xs text-[#525E48]">Ẩn toàn bộ Hiragana, Hán Việt &amp; Nghĩa — gõ <b>Hiragana</b>, <b>Kanji</b> hoặc <b>Romaji</b> (tự chuyển) rồi nhấn <b>Enter</b>. Chỉ cho làm 1 lần, sai làm lại ở lượt sau!</p>
               </div>
               <div class="flex flex-wrap items-center gap-1.5">
                 <button type="button" onclick="setTypingListMode('instant')" class="pill-btn px-3 py-1.5 text-xs font-extrabold ${tStore.mode === 'instant' ? 'forest-pill-btn' : 'bg-white border border-[#445E27]/20 text-[#1F261A]'}">Chấm ngay từng dòng</button>
@@ -28109,7 +28120,7 @@
                   <tr class="bg-[#445E27] text-white text-[11px] uppercase tracking-wider">
                     <th class="py-2.5 px-3 w-10 text-center">#</th>
                     <th class="py-2.5 px-3">Từ vựng / Kanji</th>
-                    <th class="py-2.5 px-3 min-w-[180px]">Nhập Hiragana / Romaji</th>
+                    <th class="py-2.5 px-3 min-w-[180px]">Nhập Hiragana / Kanji / Romaji</th>
                     <th class="py-2.5 px-3 w-28 text-center">Kết quả</th>
                     <th class="py-2.5 px-3">Chi tiết (Chỉ hiện sau khi chấm)</th>
                   </tr>
@@ -28127,7 +28138,7 @@
                         <td class="py-2.5 px-3 font-black jp-font text-base sm:text-lg text-[#1F261A] whitespace-nowrap">${escapeHtml(head)}</td>
                         <td class="py-2.5 px-3">
                           <div class="flex items-center gap-1.5">
-                            <input id="typing-inp-${idx}" type="text" value="${escapeHtml(val)}" ${locked ? 'disabled' : ''} oninput="onTypingCellInput(${idx}, this.value)" onkeydown="onTypingCellKeydown(event, ${idx})" placeholder="Gõ hiragana / romaji..." autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" class="w-full min-w-[130px] px-3 py-1.5 rounded-xl border ${res ? (res.ok ? 'border-emerald-500 bg-emerald-50 font-extrabold text-emerald-900' : 'border-rose-500 bg-rose-50 font-extrabold text-rose-900') : 'border-[#445E27]/25 bg-white'} text-xs sm:text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#445E27]/35" />
+                            <input id="typing-inp-${idx}" type="text" value="${escapeHtml(val)}" ${locked ? 'disabled' : ''} oninput="onTypingCellInput(${idx}, this.value)" onkeydown="onTypingCellKeydown(event, ${idx})" placeholder="Gõ hiragana / kanji / romaji..." autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" class="w-full min-w-[130px] px-3 py-1.5 rounded-xl border ${res ? (res.ok ? 'border-emerald-500 bg-emerald-50 font-extrabold text-emerald-900' : 'border-rose-500 bg-rose-50 font-extrabold text-rose-900') : 'border-[#445E27]/25 bg-white'} text-xs sm:text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#445E27]/35" />
                             ${tStore.mode === 'instant' && !locked ? `<button type="button" onclick="checkSingleTypingRow(${idx})" class="pill-btn px-2.5 py-1.5 text-[11px] font-extrabold forest-pill-btn shrink-0">Check</button>` : ''}
                           </div>
                         </td>
