@@ -12,8 +12,11 @@
   <meta property="og:type" content="website" />
   <meta property="og:title" content="JLPT N3 • Lâm Đặng — Hệ thống Tự học & Luyện thi Toàn diện" />
   <meta property="og:description" content="Ôn thi JLPT N3 mỗi ngày cùng nhóm lớp: 31 bài nền tảng, 420 câu bẫy, 220 Kanji N3, Drill & Drill + Gokaku Dekiru (717 câu), SRS SM-2 & đồng bộ tiến độ." />
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='28' fill='%232F4F24'/%3E%3Ctext x='64' y='78' text-anchor='middle' font-family='system-ui,sans-serif' font-weight='900' font-size='54' fill='%23F9FAF2'%3EN3%3C/text%3E%3C/svg%3E" />
-  <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='40' fill='%232F4F24'/%3E%3Ctext x='90' y='110' text-anchor='middle' font-family='system-ui,sans-serif' font-weight='900' font-size='76' fill='%23F9FAF2'%3EN3%3C/text%3E%3C/svg%3E" />
+  <meta property="og:image" content="./data/brand/app-icon-512.png" />
+  <link rel="icon" type="image/png" sizes="64x64" href="./data/brand/favicon-64.png" />
+  <link rel="icon" type="image/png" sizes="32x32" href="./data/brand/favicon-32.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./data/brand/apple-touch-icon.png" />
+  <link rel="manifest" href="./manifest.json" />
   <title>JLPT N3 • Lâm Đặng — Hệ thống Tự học & Luyện thi Trung cấp</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
@@ -2257,6 +2260,64 @@
       color: #EEF2E4 !important;
       border-color: rgba(165, 209, 117, 0.28) !important;
     }
+  
+    /* ==================== BRAND LOGO SPIN & LIGHT-MODE WATERMARK ==================== */
+    @keyframes brandLogoPeriodicSpin {
+      0%, 78% { transform: rotate(0deg); }
+      96%, 100% { transform: rotate(360deg); }
+    }
+    .brand-logo-wrap {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 9999px;
+      transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.35s ease;
+    }
+    .brand-logo-orb {
+      animation: brandLogoPeriodicSpin 7.5s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+      will-change: transform;
+      display: block;
+    }
+    .brand-logo-btn:hover .brand-logo-wrap {
+      transform: scale(1.08);
+      box-shadow: 0 0 14px rgba(190, 227, 138, 0.55);
+    }
+    .brand-logo-btn:hover .brand-logo-orb {
+      animation: none;
+      transform: rotate(360deg);
+      transition: transform 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .brand-logo-orb { animation: none !important; }
+    }
+    .brand-bg-watermark {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      transition: opacity 0.35s ease;
+    }
+    .brand-bg-watermark img {
+      width: min(56vw, 430px);
+      height: auto;
+      opacity: 0.055;
+      mix-blend-mode: multiply;
+      user-select: none;
+      -webkit-user-drag: none;
+    }
+    @media (min-width: 1024px) {
+      .brand-bg-watermark { padding-left: 80px; }
+    }
+    body.dark-mode .brand-bg-watermark {
+      opacity: 0 !important;
+      visibility: hidden !important;
+    }
+
   </style>
 </head>
 <body class="antialiased selection:bg-emerald-200 selection:text-emerald-950">
@@ -2290,6 +2351,11 @@
     <button type="button" onclick="toggleUserHighlighterMode(false)" class="px-2 py-1 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-extrabold transition" title="Tắt bút Highlight">✕</button>
   </div>
 
+    <!-- Fixed Light-Mode Brand Watermark -->
+  <div class="brand-bg-watermark" aria-hidden="true">
+    <img src="./data/brand/bg-watermark.png" alt="" decoding="async" />
+  </div>
+
   <!-- Mobile Drawer Backdrop -->
   <div id="mobile-drawer-backdrop" onclick="toggleMobileSidebar(false)" class="fixed inset-0 modal-backdrop z-[64] hidden lg:hidden"></div>
 
@@ -2300,9 +2366,9 @@
       <div class="rail-scroll-area px-3.5 py-4 flex flex-col gap-3 flex-1 overflow-y-auto lg:overflow-visible">
         <!-- Brand Logo + Mobile Close -->
         <div class="rail-brand-row flex items-center justify-between gap-2 px-1">
-          <button onclick="navigateTo('home')" data-tip="JLPT N3 • Lâm Đặng" class="flex items-center gap-2.5 text-left min-w-0 rounded-full">
-            <span class="w-10 h-10 rounded-full bg-white/15 border border-white/20 flex items-center justify-center text-[#CBE3AE] shrink-0 shadow-xs" aria-hidden="true">
-              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg>
+          <button onclick="navigateTo('home')" data-tip="JLPT N3 • Lâm Đặng" class="brand-logo-btn flex items-center gap-2.5 text-left min-w-0 rounded-full">
+            <span class="brand-logo-wrap w-10 h-10 shrink-0 shadow-xs" aria-hidden="true">
+              <img src="./data/brand/brand-logo-circle.png" alt="Lâm Đặng" class="brand-logo-orb w-10 h-10 rounded-full object-cover" />
             </span>
             <div class="rail-label min-w-0">
               <div class="font-extrabold text-sm tracking-tight text-[#F9FAF2] leading-tight truncate">JLPT N3 • Lâm Đặng</div>
